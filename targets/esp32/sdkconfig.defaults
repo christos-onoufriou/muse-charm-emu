@@ -1,0 +1,13 @@
+# ESP32-S3 defaults for Muse Charm Firmware (LVGL 9.2 + RGB565 SPI DMA)
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_FREERTOS_HZ=1000
+
+# Enable PSRAM if present on board (gracefully optional with 96 KB LVGL heap)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+
+# Use our shared firmware/lv_conf.h
+CONFIG_LV_CONF_SKIP=n

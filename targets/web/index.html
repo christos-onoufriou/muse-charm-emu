@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Muse Charm Emulator — WebAssembly (ESP32-Portable LVGL 9.2)</title>
+  <style>
+    :root {
+      --panel: rgba(9, 14, 28, 0.74);
+      --border: rgba(255, 255, 255, 0.18);
+      --text: #f1f5f9;
+      --muted: #cbd5e1;
+      --accent: #38bdf8;
+      --coral: #fb7185;
+      --emerald: #34d399;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background-color: #0b2458;
+      background-image:
+        radial-gradient(circle at 50% 42%, rgba(8, 22, 54, 0.12) 0%, rgba(4, 12, 32, 0.56) 100%),
+        url('./assets/background.jpg');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      padding: 20px 16px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    main {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      width: 100%;
+      max-width: 540px;
+    }
+
+    /* Real Muse Charm PNG Hardware Shell (1024 x 1014) */
+    .device-stage {
+      position: relative;
+      width: min(440px, 88vw);
+      aspect-ratio: 1024 / 1014;
+      filter: drop-shadow(0 28px 46px rgba(2, 10, 30, 0.62));
+      transition: transform 40ms linear;
+    }
+
+    /* Live LVGL OLED Canvas layered cleanly behind the transparent PNG cutout */
+    #oled-canvas {
+      position: absolute;
+      z-index: 1;
+      left: 14.3%;
+      top: 14.7%;
+      width: 71.4%;
+      height: 70.9%;
+      border-radius: 15%;
+      background: #070912;
+      image-rendering: pixelated;
+      touch-action: none;
+      cursor: pointer;
+      display: block;
+    }
+
+    .device-shell-img {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    /* Clickable hitbox aligned over the physical top-left shoulder button on device-shell.png */
+    .side-btn {
+      position: absolute;
+      z-index: 3;
+      left: -1%;
+      top: 9.5%;
+      width: 30%;
+      height: 7.5%;
+      transform: rotate(-45deg);
+      transform-origin: center;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+      transition: background 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
+    }
+
+    .side-btn:hover {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .side-btn.active {
+      background: rgba(56, 189, 248, 0.34);
+      border-color: rgba(56, 189, 248, 0.92);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.75);
+    }
+
+    .haptic-toast {
+      position: absolute;
+      z-index: 4;
+      left: 4%;
+      top: -10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(9, 14, 28, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      font: 700 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--accent);
+      opacity: 0;
+      transition: opacity 120ms ease;
+      pointer-events: none;
+    }
+
+    .haptic-toast.visible { opacity: 1; }
+
+    /* Frosted Glass Telemetry & Controls HUD */
+    .hud {
+      width: 100%;
+      background: var(--panel);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px 16px;
+      box-shadow: 0 18px 40px rgba(2, 10, 30, 0.42);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .hud-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #f8fafc;
+      letter-spacing: 0.01em;
+    }
+
+    .meter-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--muted);
+    }
+
+    .meter-track {
+      flex: 1;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 45ms linear, background-color 120ms ease;
+    }
+
+    .meter-fill.vad     { background: var(--coral); }
+    .meter-fill.playing { background: var(--emerald); }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.10);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    .ctrl-btn:active { transform: scale(0.97); }
+    .ctrl-btn.primary {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #f0f9ff;
+    }
+    .ctrl-btn.live {
+      background: rgba(52, 211, 153, 0.24);
+      border-color: rgba(52, 211, 153, 0.65);
+      color: #ecfdf5;
+    }
+
+    .keys-hint {
+      text-align: center;
+      font: 400 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: rgba(226, 232, 240, 0.82);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="device-stage" id="device-stage">
+      <canvas id="oled-canvas" width="280" height="280" aria-label="Muse Charm OLED Touchscreen"></canvas>
+      <img class="device-shell-img" src="./assets/device-shell.png" alt="Muse Charm hardware shell" draggable="false" />
+      <button class="side-btn" id="side-btn" type="button" title="Hold top-left hardware button for Fingerprint Unlock / Push-to-Talk, Double-Click to Lock" aria-label="Physical Hardware Button"></button>
+      <div class="haptic-toast" id="haptic-toast" aria-live="polite"></div>
+    </div>
+
+    <section class="hud" aria-label="Emulator Telemetry and Controls">
+      <div class="hud-row">
+        <span class="hud-title" id="board-label">Muse Charm 2.0" OLED • LVGL 9.2 (WASM)</span>
+        <button class="ctrl-btn primary" id="btn-mic-enable" type="button">Enable Mic + Audio</button>
+      </div>
+
+      <div class="meter-wrap">
+        <span id="mic-tag">MIC MUTED</span>
+        <div class="meter-track"><div class="meter-fill" id="meter-fill"></div></div>
+        <span id="audio-flags">VAD:OFF ECHO:ON</span>
+      </div>
+
+      <div class="btn-row">
+        <button class="ctrl-btn" id="btn-ptt" type="button">Hold Hardware Btn</button>
+        <button class="ctrl-btn" id="btn-theme" type="button">Style [T]</button>
+        <button class="ctrl-btn" id="btn-fidget" type="button">Fidget [G]</button>
+        <button class="ctrl-btn" id="btn-echo" type="button">Echo [E]</button>
+        <button class="ctrl-btn" id="btn-lock" type="button">Lock [L]</button>
+        <button class="ctrl-btn" id="btn-snap" type="button">Save PNG [S]</button>
+      </div>
+
+      <div class="keys-hint">
+        [Space] Hardware Btn / PTT • [F] Fingerprint • [T] Theme • [G] Fidget • [M] Mute • [E] Echo • [L] Lock • [C] Charge
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./charm_web.js"></script>
+</body>
+</html>

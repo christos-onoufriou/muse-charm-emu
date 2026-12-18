@@ -1,0 +1,19 @@
+# Build outputs & local captures
+build/
+snapshots/
+targets/web/dist/
+targets/esp32/build/
+targets/esp32/.pio/
+targets/esp32/sdkconfig
+targets/esp32/sdkconfig.old
+
+# Vendored third-party LVGL (restored via `make setup`)
+third_party/lvgl/
+
+# Working design mockups / references (final web assets live in targets/web/assets/)
+/assets/
+
+# OS & Editor noise
+.DS_Store
+*.swp
+.vscode/
